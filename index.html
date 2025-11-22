@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Crypto Crush - 炸弹限时版</title>
+    <style>
+        body {
+            background-color: #1a1a2e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            color: white;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin: 5px 0;
+            font-size: 2rem;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+
+        /* 顶部仪表盘 */
+        .dashboard {
+            display: flex;
+            gap: 30px;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 15px 30px;
+            border-radius: 20px;
+            margin-bottom: 15px;
+            border: 1px solid #4a4e69;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.9rem;
+            color: #a4b0d6;
+            display: block;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+        }
+
+        #timer { color: #ff4757; }
+        #score { color: #2ed573; }
+
+        /* 炸弹按钮 */
+        .bomb-btn {
+            background: linear-gradient(45deg, #ff6b6b, #ee5253);
+            border: none;
+            padding: 5px 20px;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s, filter 0.2s;
+            box-shadow: 0 4px 15px rgba(238, 82, 83, 0.4);
+        }
+
+        .bomb-btn:active { transform: scale(0.95); }
+        .bomb-btn:disabled { 
+            background: #555; 
+            cursor: not-allowed; 
+            box-shadow: none;
+            opacity: 0.7;
+        }
+        .bomb-active {
+            animation: pulse 1s infinite;
+            border: 2px solid #fff;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 107, 107, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
+        }
+
+        /* 游戏网格 */
+        .grid {
+            display: flex;
+            flex-wrap: wrap;
+            width: 560px;
+            height: 560px;
+            background-color: rgba(0, 0, 0, 0.3);
+            border: 5px solid #4a4e69;
+            border-radius: 10px;
+            padding: 5px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+            position: relative;
+        }
+
+        /* 炸弹瞄准光标 */
+        .grid.aiming {
+            cursor: crosshair;
+        }
+        .grid.aiming .square:hover {
+            background-color: rgba(255, 0, 0, 0.3);
+            border-radius: 10px;
+        }
+
+        .square {
+            height: 70px;
+            width: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        /* 选中状态 */
+        .selected {
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            box-shadow: 0 0 15px #fff;
+        }
+
+        /* --- CSS 图标样式 (复用之前的高级样式) --- */
+        .coin {
+            width: 55px;
+            height: 55px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 24px;
+            box-shadow: inset 0 -4px 4px rgba(0,0,0,0.3), 0 4px 4px rgba(0,0,0,0.3);
+            position: relative;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        .coin.btc { background: linear-gradient(135deg, #f7931a, #e67e22); border: 2px solid #f1c40f; }
+        .coin.btc::after { content: "₿"; font-size: 32px; }
+        .coin.eth { background: linear-gradient(135deg, #627eea, #3c3c3d); border: 2px solid #a4b0d6; }
+        .coin.eth::after { content: "Ξ"; font-size: 32px; }
+        .coin.sol { background: linear-gradient(135deg, #00ffa3, #dc1fff); border: 2px solid #9945ff; }
+        .coin.sol::after { content: "S"; font-family: monospace; }
+        .coin.bnb { background: linear-gradient(135deg, #f3ba2f, #f0b90b); border: 2px solid #ffeebb; }
+        .coin.bnb::after { content: "B"; }
+        .coin.doge { background: linear-gradient(135deg, #cba6f7, #e1b363); border: 2px solid #fff; }
+        .coin.doge::after { content: "Ð"; }
+        .coin.usdt { background: linear-gradient(135deg, #26a17b, #16b97b); border: 2px solid #fff; }
+        .coin.usdt::after { content: "₮"; }
+
+        /* 游戏结束弹窗 */
+        #gameOverModal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: none; /* 默认隐藏 */
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            backdrop-filter: blur(5px);
+        }
+        #gameOverModal h2 { font-size: 3rem; margin-bottom: 10px; color: #ff4757; }
+        #finalScore { font-size: 2rem; color: #2ed573; margin-bottom: 30px; }
+        .restart-btn {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background: #3742fa;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(55, 66, 250, 0.5);
+            transition: transform 0.2s;
+        }
+        .restart-btn:hover { transform: scale(1.1); background: #535cff; }
+
+        /* 爆炸特效简单实现 */
+        @keyframes explodeAnim {
+            0% { transform: scale(1); opacity: 1; background: white; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .explosion {
+            animation: explodeAnim 0.4s ease-out forwards;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>🚀 币圈消消乐 <span style="font-size: 0.5em; color: #ccc;">(限时版)</span></h1>
+    
+    <div class="dashboard">
+        <div class="stat-box">
+            <span class="stat-label">剩余时间</span>
+            <span class="stat-value" id="timer">60</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">当前收益(分)</span>
+            <span class="stat-value" id="score">0</span>
+        </div>
+        <button id="bombBtn" class="bomb-btn" onclick="activateBomb()">
+            <span style="font-size: 1.2rem;">💣</span>
+            <span style="font-size: 0.8rem;">50分/个</span>
+        </button>
+    </div>
+
+    <div class="grid"></div>
+
+    <div id="gameOverModal">
+        <h2>⏰ 时间到!</h2>
+        <div>最终得分</div>
+        <div id="finalScore">0</div>
+        <button class="restart-btn" onclick="restartGame()">再玩一次</button>
+    </div>
+
+    <script>
+        const grid = document.querySelector('.grid');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const bombBtn = document.getElementById('bombBtn');
+        const modal = document.getElementById('gameOverModal');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        
+        const width = 8;
+        let squares = [];
+        let score = 0;
+        let currentTime = 60;
+        let timerId = null;
+        let gameInterval = null;
+        let isGameOver = false;
+
+        // 炸弹相关
+        let isBombActive = false;
+        const BOMB_COST = 50;
+
+        const coinTypes = ['btc', 'eth', 'sol', 'bnb', 'doge', 'usdt'];
+
+        function init() {
+            createBoard();
+            startGameLoop();
+        }
+
+        function createBoard() {
+            grid.innerHTML = '';
+            squares = [];
+            for (let i = 0; i < width * width; i++) {
+                const square = document.createElement('div');
+                square.classList.add('square');
+                square.setAttribute('id', i);
+                
+                const randomCoin = coinTypes[Math.floor(Math.random() * coinTypes.length)];
+                const coinDiv = document.createElement('div');
+                coinDiv.classList.add('coin', randomCoin);
+                coinDiv.setAttribute('data-type', randomCoin);
+                
+                square.appendChild(coinDiv);
+                grid.appendChild(square);
+                squares.push(square);
+                
+                // 绑定点击事件
+                square.addEventListener('click', function() {
+                    if(isGameOver) return;
+                    if(isBombActive) {
+                        useBomb(i);
+                    } else {
+                        clickCoin(this);
+                    }
+                });
+            }
+            // 初始去重
+            checkRowForThree(true);
+            checkColumnForThree(true);
+        }
+
+        // --- 游戏核心逻辑 ---
+
+        function startGameLoop() {
+            // 清除旧的计时器
+            if(timerId) clearInterval(timerId);
+            if(gameInterval) clearInterval(gameInterval);
+
+            // 启动倒计时
+            timerId = setInterval(() => {
+                currentTime--;
+                timerDisplay.textContent = currentTime;
+                if(currentTime <= 10) timerDisplay.style.color = "red";
+                else timerDisplay.style.color = "#ff4757";
+
+                if (currentTime === 0) {
+                    endGame();
+                }
+            }, 1000);
+
+            // 启动下落和消除检查循环
+            gameInterval = setInterval(function() {
+                moveDown();
+                checkRowForThree();
+                checkColumnForThree();
+                updateBombButtonState();
+            }, 100);
+        }
+
+        function endGame() {
+            isGameOver = true;
+            clearInterval(timerId);
+            clearInterval(gameInterval);
+            modal.style.display = 'flex';
+            finalScoreDisplay.textContent = score;
+        }
+
+        function restartGame() {
+            modal.style.display = 'none';
+            score = 0;
+            scoreDisplay.textContent = score;
+            currentTime = 60;
+            timerDisplay.textContent = currentTime;
+            isGameOver = false;
+            isBombActive = false;
+            grid.classList.remove('aiming');
+            bombBtn.classList.remove('bomb-active');
+            
+            createBoard();
+            startGameLoop();
+        }
+
+        // --- 炸弹逻辑 ---
+
+        function updateBombButtonState() {
+            // 如果分数不够，禁用按钮
+            if(score < BOMB_COST) {
+                bombBtn.disabled = true;
+                if(isBombActive) deactivateBomb(); // 强制取消激活
+            } else {
+                bombBtn.disabled = false;
+            }
+        }
+
+        function activateBomb() {
+            if(isGameOver || score < BOMB_COST) return;
+            
+            isBombActive = !isBombActive; // 切换状态
+            
+            if(isBombActive) {
+                bombBtn.classList.add('bomb-active');
+                grid.classList.add('aiming');
+            } else {
+                deactivateBomb();
+            }
+        }
+
+        function deactivateBomb() {
+            isBombActive = false;
+            bombBtn.classList.remove('bomb-active');
+            grid.classList.remove('aiming');
+        }
+
+        function useBomb(centerIndex) {
+            // 扣分
+            score -= BOMB_COST;
+            scoreDisplay.textContent = score;
+
+            // 计算 3x3 区域 (注意边界处理)
+            const targets = [];
+            const centerRow = Math.floor(centerIndex / width);
+            const centerCol = centerIndex % width;
+
+            for(let r = centerRow - 1; r <= centerRow + 1; r++) {
+                for(let c = centerCol - 1; c <= centerCol + 1; c++) {
+                    if(r >= 0 && r < width && c >= 0 && c < width) {
+                        targets.push(r * width + c);
+                    }
+                }
+            }
+
+            // 执行消除
+            targets.forEach(idx => {
+                if(squares[idx].firstChild) {
+                    squares[idx].firstChild.className = 'coin blank';
+                    squares[idx].firstChild.setAttribute('data-type', 'blank');
+                    // 添加简单的爆炸视觉反馈
+                    let explosion = document.createElement('div');
+                    explosion.style.position = 'absolute';
+                    explosion.style.width = '100%';
+                    explosion.style.height = '100%';
+                    explosion.style.background = 'white';
+                    explosion.className = 'explosion';
+                    squares[idx].appendChild(explosion);
+                    setTimeout(() => explosion.remove(), 400);
+                }
+            });
+
+            deactivateBomb();
+        }
+
+        // --- 传统的消除逻辑 (复用并简化) ---
+
+        let firstClick = null;
+
+        function clickCoin(square) {
+            if (square.firstChild.getAttribute('data-type') === 'blank') return;
+
+            if (!firstClick) {
+                firstClick = square;
+                square.classList.add('selected');
+            } else {
+                let secondClick = square;
+                firstClick.classList.remove('selected');
+                
+                if(firstClick === secondClick) {
+                    firstClick = null;
+                    return;
+                }
+
+                let validMoves = [
+                    parseInt(firstClick.id) - 1, parseInt(firstClick.id) + 1,
+                    parseInt(firstClick.id) - width, parseInt(firstClick.id) + width
+                ];
+
+                if (validMoves.includes(parseInt(secondClick.id))) {
+                    swapCoins(firstClick.firstChild, secondClick.firstChild);
+                    
+                    let isMatch = checkRowForThree() || checkColumnForThree();
+                    if (!isMatch) {
+                        // 没消除则换回来 (简单的延时)
+                        setTimeout(() => swapCoins(firstClick.firstChild, secondClick.firstChild), 200);
+                    }
+                }
+                firstClick = null;
+            }
+        }
+
+        function swapCoins(coinA, coinB) {
+            const typeA = coinA.getAttribute('data-type');
+            const typeB = coinB.getAttribute('data-type');
+            coinA.className = `coin ${typeB}`;
+            coinA.setAttribute('data-type', typeB);
+            coinB.className = `coin ${typeA}`;
+            coinB.setAttribute('data-type', typeA);
+        }
+
+        function checkRowForThree(isInit = false) {
+            let matchFound = false;
+            for (let i = 0; i < 64; i++) { // 64 total squares
+                if (i % width > width - 3) continue; // Skip last 2 cols
+                
+                let rowOfThree = [i, i + 1, i + 2];
+                let decidedColor = squares[i].firstChild.getAttribute('data-type');
+                if (decidedColor === 'blank') continue;
+
+                if (rowOfThree.every(index => squares[index].firstChild.getAttribute('data-type') === decidedColor)) {
+                    matchFound = true;
+                    if(isInit) {
+                         let randomType = coinTypes[Math.floor(Math.random() * coinTypes.length)];
+                         squares[i].firstChild.className = `coin ${randomType}`;
+                         squares[i].firstChild.setAttribute('data-type', randomType);
+                    } else {
+                        score += 3;
+                        scoreDisplay.textContent = score;
+                        rowOfThree.forEach(index => makeBlank(index));
+                    }
+                }
+            }
+            return matchFound;
+        }
+
+        function checkColumnForThree(isInit = false) {
+            let matchFound = false;
+            for (let i = 0; i < 48; i++) { // 64 - 16 (2 rows)
+                let colOfThree = [i, i + width, i + width * 2];
+                let decidedColor = squares[i].firstChild.getAttribute('data-type');
+                if (decidedColor === 'blank') continue;
+
+                if (colOfThree.every(index => squares[index].firstChild.getAttribute('data-type') === decidedColor)) {
+                    matchFound = true;
+                    if(isInit) {
+                         let randomType = coinTypes[Math.floor(Math.random() * coinTypes.length)];
+                         squares[i].firstChild.className = `coin ${randomType}`;
+                         squares[i].firstChild.setAttribute('data-type', randomType);
+                    } else {
+                        score += 3;
+                        scoreDisplay.textContent = score;
+                        colOfThree.forEach(index => makeBlank(index));
+                    }
+                }
+            }
+            return matchFound;
+        }
+
+        function makeBlank(index) {
+            squares[index].firstChild.className = 'coin blank';
+            squares[index].firstChild.setAttribute('data-type', 'blank');
+        }
+
+        function moveDown() {
+            for (let i = 0; i < 56; i++) { // Check up to second to last row
+                if (squares[i + width].firstChild.getAttribute('data-type') === 'blank') {
+                    let currentType = squares[i].firstChild.getAttribute('data-type');
+                    squares[i + width].firstChild.className = `coin ${currentType}`;
+                    squares[i + width].firstChild.setAttribute('data-type', currentType);
+                    makeBlank(i);
+                }
+            }
+            // Fill top row
+            for (let i = 0; i < width; i++) {
+                if (squares[i].firstChild.getAttribute('data-type') === 'blank') {
+                    let randomCoin = coinTypes[Math.floor(Math.random() * coinTypes.length)];
+                    squares[i].firstChild.className = `coin ${randomCoin}`;
+                    squares[i].firstChild.setAttribute('data-type', randomCoin);
+                }
+            }
+        }
+
+        // 启动游戏
+        init();
+
+    </script>
+</body>
+</html>
